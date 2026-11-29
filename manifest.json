@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "permissions": [
+    "storage"
+  ],
+  "name": "Teddy Bear Extension",
+  "version": "0.1",
+  "description": "A glassy 3D bear on a flowery lawn that reacts while you type and while Claude, ChatGPT or Gemini think, answer, search or create images. Feed it, make it fall and cry, let it nap. Settings, minimize, offline, no data collected.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://claude.ai/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "lib/three.min.js",
+        "companion.js",
+        "detector.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
