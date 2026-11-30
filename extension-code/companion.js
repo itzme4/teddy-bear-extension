@@ -6,8 +6,9 @@ if (typeof THREE === 'undefined') return;
 const T = THREE;
 
 // ---------- widget shell: glass rectangle (blur + transparent) ----------
-const KEY = 'bear-companion-v4';
-const cfg = {size:340, right:16, bottom:96, spin:false, minimized:false, idleRandom:true, sleepSec:60, flowers:true};
+const KEY = 'bear-companion-v5';
+let hiddenAll = false;
+const cfg = {size:340, right:16, bottom:96, spin:false, minimized:false, idleRandom:true, sleepSec:60, flowers:true, mode:'3d', bg:'glass', blur:16, size2d:70, pranks:true};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const hasCS = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} if (hasCS) try { chrome.storage.sync.set({[KEY]: cfg}); } catch (e) {} };
@@ -18,12 +19,15 @@ const sh = host.attachShadow({mode:'open'});
 sh.innerHTML = `<style>
  .box{position:fixed;z-index:2147483647;box-sizing:border-box;border-radius:20px;overflow:hidden;
    background:linear-gradient(145deg,rgba(255,246,232,.34),rgba(150,105,60,.12));
-   -webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);
+   -webkit-backdrop-filter:blur(var(--blur,16px)) saturate(1.5);backdrop-filter:blur(var(--blur,16px)) saturate(1.5);
    border:1px solid rgba(255,255,255,.5);
    box-shadow:0 12px 36px rgba(20,10,0,.28),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.14);
    touch-action:none;user-select:none;-webkit-user-select:none}
  canvas{display:block;width:100%;height:100%;cursor:grab;background:transparent}
  canvas:active{cursor:grabbing}
+ .box.bg-light{background:linear-gradient(145deg,rgba(255,246,232,.16),rgba(150,105,60,.04));box-shadow:0 6px 18px rgba(20,10,0,.18)}
+ .box.bg-clear{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:transparent;box-shadow:none}
+ .box.bg-clear .bar{background:none}
  .bar{position:absolute;left:0;right:0;top:0;height:30px;display:flex;align-items:center;gap:4px;padding:0 6px 0 10px;
    cursor:move;background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,0))}
  .grip{flex:1;height:100%;display:flex;align-items:center;color:rgba(60,38,16,.55);font:700 13px/1 system-ui,sans-serif;letter-spacing:2px;min-width:20px;overflow:hidden}
@@ -59,6 +63,7 @@ sh.innerHTML = `<style>
  <div class="bar"><div class="grip" title="Drag to move">\u2807\u2807\u2807</div>
   <button class="btn front" title="Front view">Front</button>
   <button class="btn spin" title="Auto 360\u00b0 spin">360\u00b0</button>
+  <button class="btn to2d" title="Switch to 2D (Ctrl+Shift+2)">2D</button>
   <button class="btn feed" title="Feed the bear">\ud83c\udf4e Feed</button>
   <button class="btn ic gear" title="Settings" aria-label="Settings">\u2699</button>
   <button class="btn ic mn" title="Minimize" aria-label="Minimize companion">\u2013</button>
@@ -66,6 +71,11 @@ sh.innerHTML = `<style>
  <div class="tag" title="Click: preview the sad \u2018limit over\u2019 pose">waiting</div>
  <div class="set" role="dialog" aria-label="Companion settings"><h4>Settings</h4>
   <label>Size <input type="range" class="r-size" min="260" max="560" step="10"></label>
+  <label>Mode <select class="s-mode"><option value="3d">3D (this view)</option><option value="2d">2D (roams the page)</option></select></label>
+  <label>Background <select class="s-bg"><option value="glass">Blurred glass</option><option value="light">Light glass</option><option value="clear">Clear (no background)</option></select></label>
+  <label>Blur amount <input type="range" class="r-blur" min="0" max="30" step="1"></label>
+  <label>2D size <input type="range" class="r-size2d" min="40" max="160" step="5"></label>
+  <label>2D pranks (fake text erase) <input type="checkbox" class="c-pranks"></label>
   <label>Sleep after <select class="s-sleep"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="0">Never</option></select></label>
   <label>Random idle activities <input type="checkbox" class="c-idle"></label>
   <label>Tiny flowers in the grass <input type="checkbox" class="c-flw"></label>
@@ -97,6 +107,8 @@ function layout(){
   cfg.bottom = Math.min(Math.max(0, cfg.bottom), Math.max(0, innerHeight - h));
   box0.style.width = w + 'px'; box0.style.height = h + 'px';
   box0.style.right = cfg.right + 'px'; box0.style.bottom = cfg.bottom + 'px';
+  const on3d = cfg.mode !== '2d' && !hiddenAll; host.style.display = on3d ? '' : 'none';
+  box0.classList.toggle('bg-light', cfg.bg === 'light'); box0.classList.toggle('bg-clear', cfg.bg === 'clear'); box0.style.setProperty('--blur', (cfg.blur == null ? 16 : cfg.blur) + 'px');
   box0.style.display = cfg.minimized ? 'none' : '';
   miniBtn.style.display = cfg.minimized ? 'block' : 'none'; miniBtn.style.right = cfg.right + 'px'; miniBtn.style.bottom = cfg.bottom + 'px';
   renderer.setSize(w - 2, h - 2, false);
@@ -133,23 +145,38 @@ btnSpin.addEventListener('click', () => { goFront = false; setSpin(!spin); });
 canvas.addEventListener('dblclick', () => fall());
 tagEl.addEventListener('click', () => window.dispatchEvent(new CustomEvent('bear-preview-limit')));
 box0.addEventListener('wheel', e => { e.preventDefault(); cfg.size *= (1 - e.deltaY * .001); layout(); save(); }, {passive:false});
-sh.querySelector('.x').addEventListener('click', () => { host.style.display = 'none'; });
+sh.querySelector('.x').addEventListener('click', () => { hiddenAll = true; applyMode(); });
 addEventListener('resize', layout);
 btnSpin.classList.toggle('on', spin);
 const miniBtn = sh.querySelector('.mini'), setEl = sh.querySelector('.set');
-const ctl = {size: sh.querySelector('.r-size'), sleep: sh.querySelector('.s-sleep'), idle: sh.querySelector('.c-idle'), flw: sh.querySelector('.c-flw'), spin: sh.querySelector('.c-spin')};
+const settingsViews = [];
+function wireSettings(el){
+  const q = x => el.querySelector(x), v = { el, size:q('.r-size'), sleep:q('.s-sleep'), idle:q('.c-idle'), flw:q('.c-flw'), spin:q('.c-spin'), mode:q('.s-mode'), bg:q('.s-bg'), blur:q('.r-blur'), size2d:q('.r-size2d'), pranks:q('.c-pranks') };
+  v.size.addEventListener('input', () => { cfg.size = +v.size.value; layout(); save(); });
+  v.sleep.addEventListener('change', () => { cfg.sleepSec = +v.sleep.value; save(); });
+  v.idle.addEventListener('change', () => { cfg.idleRandom = v.idle.checked; save(); });
+  v.flw.addEventListener('change', () => { cfg.flowers = v.flw.checked; flowersG.visible = cfg.flowers; save(); });
+  v.spin.addEventListener('change', () => setSpin(v.spin.checked));
+  v.mode.addEventListener('change', () => setMode(v.mode.value));
+  v.bg.addEventListener('change', () => { cfg.bg = v.bg.value; layout(); save(); });
+  v.blur.addEventListener('input', () => { cfg.blur = +v.blur.value; layout(); save(); });
+  v.size2d.addEventListener('input', () => { cfg.size2d = +v.size2d.value; bear2d.resize(); save(); });
+  v.pranks.addEventListener('change', () => { cfg.pranks = v.pranks.checked; save(); });
+  q('.done').addEventListener('click', () => { el.classList.remove('open'); if (el.parentElement && el.parentElement.classList.contains('card')) el.parentElement.style.display = 'none'; });
+  q('.reset').addEventListener('click', () => { cfg.right = 16; cfg.bottom = 96; layout(); save(); });
+  settingsViews.push(v); return v;
+}
+wireSettings(setEl);
 sh.querySelector('.gear').addEventListener('click', () => { applySettings(); setEl.classList.toggle('open'); });
-sh.querySelector('.done').addEventListener('click', () => setEl.classList.remove('open'));
 sh.querySelector('.mn').addEventListener('click', () => { cfg.minimized = true; setEl.classList.remove('open'); layout(); save(); });
 miniBtn.addEventListener('click', () => { cfg.minimized = false; layout(); save(); });
-sh.querySelector('.feed').addEventListener('click', () => feed());
-sh.querySelector('.reset').addEventListener('click', () => { cfg.right = 16; cfg.bottom = 96; layout(); save(); });
-ctl.size.addEventListener('input', () => { cfg.size = +ctl.size.value; layout(); save(); });
-ctl.sleep.addEventListener('change', () => { cfg.sleepSec = +ctl.sleep.value; save(); });
-ctl.idle.addEventListener('change', () => { cfg.idleRandom = ctl.idle.checked; save(); });
-ctl.flw.addEventListener('change', () => { cfg.flowers = ctl.flw.checked; flowersG.visible = cfg.flowers; save(); });
-ctl.spin.addEventListener('change', () => setSpin(ctl.spin.checked));
-function applySettings(){ ctl.size.value = cfg.size; ctl.sleep.value = String(cfg.sleepSec); ctl.idle.checked = cfg.idleRandom; ctl.flw.checked = cfg.flowers; ctl.spin.checked = spin; flowersG.visible = cfg.flowers; layout(); }
+sh.querySelector('.feed').addEventListener('click', () => feedAny());
+sh.querySelector('.to2d').addEventListener('click', () => setMode('2d'));
+function applySettings(){
+  settingsViews.forEach(v => { v.size.value = cfg.size; v.sleep.value = String(cfg.sleepSec); v.idle.checked = cfg.idleRandom; v.flw.checked = cfg.flowers; v.spin.checked = spin;
+    v.mode.value = cfg.mode; v.bg.value = cfg.bg; v.blur.value = cfg.blur; v.size2d.value = cfg.size2d; v.pranks.checked = cfg.pranks !== false; });
+  flowersG.visible = cfg.flowers; layout(); applyMode();
+}
 layout();
 
 // ---------- scene: transparent, glass stage ----------
@@ -592,13 +619,38 @@ function override(a, e, label, ms, food){ ovr = {until: performance.now()+ms}; a
 function feed(){ window.dispatchEvent(new CustomEvent('bear-activity')); override('eat','happy','yum!',8400); }
 function fall(){ if(ovr && act==='fall') return; window.dispatchEvent(new CustomEvent('bear-activity')); override('fall','sad','ouch!',4700); }
 setInterval(() => { if(ovr && performance.now() > ovr.until){ ovr = null; applyAct(baseAct); applyEmo(baseEmo); applyLabel(baseLabel); } }, 120);
+const bear2d = window.__bear2D.create({
+  cfg: () => cfg, activity: () => window.dispatchEvent(new CustomEvent('bear-activity')),
+  set3D: () => setMode('3d'), openSettings: () => openSettings(), hideAll: () => { hiddenAll = true; applyMode(); }
+});
+function applyMode(){
+  if (hiddenAll) { host.style.display = 'none'; bear2d.hide(); return; }
+  if (cfg.mode === '2d') { host.style.display = 'none'; bear2d.show(); } else { bear2d.hide(); host.style.display = ''; layout(); }
+}
+function setMode(m){ cfg.mode = m; hiddenAll = false; save(); if (card) card.style.display = 'none'; settingsViews.forEach(v => { v.mode.value = m; }); applyMode(); if (m === '2d') setTimeout(() => bear2d.poke(), 300); }
+let card = null;
+function openSettings(){
+  applySettings();
+  if (cfg.mode === '2d') {
+    if (!card) { const h = document.createElement('div'); h.style.cssText = 'all:initial;position:fixed;right:0;bottom:0;z-index:2147483647'; const s2 = h.attachShadow({mode:'open'});
+      s2.innerHTML = '<style>' + sh.querySelector('style').textContent + '.card{position:fixed;right:24px;bottom:24px;width:300px;max-height:75vh;overflow:auto;border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.4)}.card .set{position:static;display:block;border-radius:14px}</style><div class="card"><div class="set open">' + setEl.innerHTML + '</div></div>';
+      document.body.appendChild(h); card = s2.querySelector('.card'); wireSettings(card.querySelector('.set')); applySettings(); }
+    card.style.display = 'block';
+  } else { cfg.minimized = false; layout(); setEl.classList.add('open'); }
+}
+function feedAny(){ if (cfg.mode === '2d' && !hiddenAll) bear2d.feed(); else feed(); }
+addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && (e.code === 'Digit3' || e.code === 'Digit2')) { e.preventDefault(); e.stopPropagation(); setMode(e.code === 'Digit3' ? '3d' : '2d'); }
+}, true);
 window.__bearCompanion = {
-  setAct(a){ baseAct = a; if(!ovr) applyAct(a); },
-  setEmo(e){ baseEmo = e; if(!ovr) applyEmo(e); },
-  setLabel(t){ baseLabel = t; if(!ovr) applyLabel(t); },
+  setAct(a){ baseAct = a; if(!ovr) applyAct(a); bear2d.setBase({act:a}); },
+  setEmo(e){ baseEmo = e; if(!ovr) applyEmo(e); bear2d.setBase({emo:e}); },
+  setLabel(t){ baseLabel = t; if(!ovr) applyLabel(t); bear2d.setBase({label:t}); },
+  setState(k){ bear2d.setBase({kind:k}); },
   sleepMs(){ return (cfg.sleepSec||0)*1000; },
   idleRandom(){ return cfg.idleRandom !== false; },
-  feed, fall, override,
+  feed: feedAny, fall(){ if (cfg.mode === '2d' && !hiddenAll) bear2d.fall(); else fall(); }, override,
+  trick(){ bear2d.trick(); }, _beh(n){ return bear2d.beh(n); },
   _dbg: {AL, AR, head, torso, root, props, boardG, cam, view, rp, foodG, T}
 };
 applySettings();

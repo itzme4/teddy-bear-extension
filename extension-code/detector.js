@@ -138,8 +138,9 @@ function pickIdle(prev){
   return pool[0];
 }
 const cur = {act:null, emo:null, label:null};
-function apply(act, emo, label){
+function apply(act, emo, label, kind){
   const a = window.__bearCompanion; if (!a) return;
+  kind = kind || 'idle'; if (cur.kind !== kind) { if (a.setState) a.setState(kind); cur.kind = kind; }
   if (cur.act !== act) { a.setAct(act); cur.act = act; }
   if (cur.emo !== emo) { a.setEmo(emo); cur.emo = emo; }
   if (cur.label !== label) { a.setLabel(label); cur.label = label; }
@@ -163,18 +164,18 @@ function tick(){
       else if (len !== lastLen) { lastLen = len; lastGrow = now; }
       cue = cueOf(txt);
     }
-    if (cue === 'draw') apply('imagine', 'happy', 'creating image');
-    else if (cue === 'search') apply('search', 'normal', 'searching');
-    else if (cue !== 'think' && now - lastGrow < 1500) apply('respond', 'normal', 'answering');
-    else if (now - genStart > 15000) apply('analyze', 'normal', 'thinking hard');
-    else apply('think', 'normal', 'thinking');
+    if (cue === 'draw') apply('imagine', 'happy', 'creating image', 'image');
+    else if (cue === 'search') apply('search', 'normal', 'searching', 'search');
+    else if (cue !== 'think' && now - lastGrow < 1500) apply('respond', 'normal', 'answering', 'answer');
+    else if (now - genStart > 15000) apply('analyze', 'normal', 'thinking hard', 'think');
+    else apply('think', 'normal', 'thinking', 'think');
     return;
   }
-  if (now < previewUntil || limitState(now)) { lastActivity = now; idleNext = 0; apply('limit', 'sad', 'limit over'); return; }
-  if (now < celebrateUntil) { lastActivity = now; idleNext = 0; apply(celebrateAct, 'happy', 'done!'); return; }
-  if (now - lastType < 2000) { lastActivity = now; idleNext = 0; apply('note', 'normal', 'typing'); return; }
+  if (now < previewUntil || limitState(now)) { lastActivity = now; idleNext = 0; apply('limit', 'sad', 'limit over', 'limit'); return; }
+  if (now < celebrateUntil) { lastActivity = now; idleNext = 0; apply(celebrateAct, 'happy', 'done!', 'done'); return; }
+  if (now - lastType < 2000) { lastActivity = now; idleNext = 0; apply('note', 'normal', 'typing', 'typing'); return; }
   const bc = window.__bearCompanion, sleepMs = bc && bc.sleepMs ? bc.sleepMs() : 60000;
-  if (sleepMs > 0 && now - lastActivity > sleepMs) { apply('sleep', 'sleepy', 'sleeping \uD83D\uDCA4'); return; }
+  if (sleepMs > 0 && now - lastActivity > sleepMs) { apply('sleep', 'sleepy', 'sleeping \uD83D\uDCA4', 'sleep'); return; }
   if (bc && bc.idleRandom && !bc.idleRandom()) { apply('sit', 'normal', 'waiting'); return; }
   if (now >= idleNext) { idleCur = pickIdle(idleCur[0]); idleNext = now + 6000 + Math.random() * 7000; }
   apply(idleCur[0], idleCur[1], idleCur[2]);
